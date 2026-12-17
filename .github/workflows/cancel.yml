@@ -1,15 +1,26 @@
 name: Cancel
 on: pull_request
+permissions:
+  actions: write
 jobs:
   cancel:
     name: 'Cancel Previous Runs'
+    # Fork PRs get a read-only token, so the cancel action cannot run there.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
       - name: Get all workflow ids and set to env variable
-        run: echo ::set-env name=WORKFLOW_IDS_TO_CANCEL::$(curl https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows -s | jq -r '.workflows | map(.id|tostring) | join(",")')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          WORKFLOW_IDS_TO_CANCEL=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/workflows" --jq '.workflows | map(.id|tostring) | join(",")')
+          if [ -n "${WORKFLOW_IDS_TO_CANCEL}" ]; then
+            echo "WORKFLOW_IDS_TO_CANCEL=${WORKFLOW_IDS_TO_CANCEL}" >> "$GITHUB_ENV"
+          fi
 
       - uses: styfle/cancel-workflow-action@d07a454dad7609a92316b57b23c9ccfd4f59af66 # 0.13.1
+        if: env.WORKFLOW_IDS_TO_CANCEL != ''
         with:
           workflow_id: ${{ env.WORKFLOW_IDS_TO_CANCEL }}
           access_token: ${{ secrets.GITHUB_TOKEN }}
